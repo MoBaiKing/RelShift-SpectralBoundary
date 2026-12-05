@@ -1,0 +1,8 @@
+AIGTD_*.json
+models/
+outputs/
+.venv/
+__pycache__/
+*.pt
+*.pth
+*.safetensors
