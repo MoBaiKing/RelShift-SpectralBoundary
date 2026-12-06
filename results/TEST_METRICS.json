@@ -1,0 +1,172 @@
+{
+  "calibration_sha256": "b8e88a4da1b12a0b69359c8f4c5d32c1b2fc9c80eda02980da7d3412583662ce",
+  "inputs": {
+    "arm": "all",
+    "seed": 42,
+    "best_epoch": 12,
+    "shared_setup_sha256": "a4900713d1217128e582887b9db999dd9b32ae918efaf1254ccb7a02433d6ba6",
+    "best_pt_sha256": "8c069d14b3c3f7a1bbed1021ddf751aa070a460107bef6ce62ee6b65028b92d6",
+    "validation_logits_sha256": "f2758bfdd6c40f4501bb7563e05413359ceed038354a5fe2dc0ccea905b005e3",
+    "protocol_sha256": "3ad9c812d5598d5a3c102a605b6865b4ee86ad6ec3e45da8e3c4a97e931de562",
+    "split_sha256": "e991f5d2a86fb9104f7e53d566979a8a0dfbb32fa9286b7735679a4eeb583590",
+    "evaluator_sha256": "4ba1ae3b9e24de3a557bd4a64e0e6156bb8a1b7969d3926ebb77301d9b126adc",
+    "decoder_sha256": "b2d3759a309c4c16b1b97373cc8a8882dd527aeb1d80d89b29dedf148fa7ed66"
+  },
+  "choice": {
+    "lambda_dp": 1.0,
+    "switch_penalty": 0.5
+  },
+  "test_features_sha256": "ddafc331dace90707f3f5ddda4cd09f7c63c61df219ecf0b571ab5b686526e21",
+  "predictions_sha256": "b0f9bad5fee15c393b26b1d1154beb94fb531b131256e0bbc3ea56bb6af0378f",
+  "test_targets_duplicating_train_text": 1763,
+  "test_metrics": {
+    "all_dedup": {
+      "M3": {
+        "macro_f1": 0.9379546631354674,
+        "accuracy": 0.9465583582727661,
+        "macro_precision": 0.9406118759596187,
+        "macro_recall": 0.9354300178738099,
+        "transition_f1": 0.7010309278350515,
+        "doc_exact_match": null,
+        "complete_original_documents": 0,
+        "target_sentences": 4678,
+        "represented_documents": 2865,
+        "original_adjacent_pairs": 346,
+        "true_switches": 43,
+        "switch_tp": 34,
+        "switch_fp": 20,
+        "switch_fn": 9,
+        "all_target_sentences_correct_by_doc": 0.9193717277486911
+      },
+      "M4": {
+        "macro_f1": 0.9456382339995442,
+        "accuracy": 0.9531851218469432,
+        "macro_precision": 0.9484303591957675,
+        "macro_recall": 0.942988622535178,
+        "transition_f1": 0.7311827956989247,
+        "doc_exact_match": null,
+        "complete_original_documents": 0,
+        "target_sentences": 4678,
+        "represented_documents": 2865,
+        "original_adjacent_pairs": 346,
+        "true_switches": 43,
+        "switch_tp": 34,
+        "switch_fp": 16,
+        "switch_fn": 9,
+        "all_target_sentences_correct_by_doc": 0.9287958115183246
+      },
+      "targets_sha256": "baaf3aa03d244a76627cb14317280338f521ed1749775f79269e227bd53f394b"
+    },
+    "news_dedup": {
+      "M3": {
+        "macro_f1": 0.8857977917298117,
+        "accuracy": 0.9052132701421801,
+        "macro_precision": 0.8957206645034251,
+        "macro_recall": 0.8775035055692251,
+        "transition_f1": 0.6666666666666666,
+        "doc_exact_match": null,
+        "complete_original_documents": 0,
+        "target_sentences": 422,
+        "represented_documents": 279,
+        "original_adjacent_pairs": 43,
+        "true_switches": 11,
+        "switch_tp": 7,
+        "switch_fp": 3,
+        "switch_fn": 4,
+        "all_target_sentences_correct_by_doc": 0.8637992831541219
+      },
+      "M4": {
+        "macro_f1": 0.9094809094809095,
+        "accuracy": 0.9241706161137441,
+        "macro_precision": 0.9153818962938793,
+        "macro_recall": 0.9041722888059899,
+        "transition_f1": 0.6666666666666666,
+        "doc_exact_match": null,
+        "complete_original_documents": 0,
+        "target_sentences": 422,
+        "represented_documents": 279,
+        "original_adjacent_pairs": 43,
+        "true_switches": 11,
+        "switch_tp": 7,
+        "switch_fp": 3,
+        "switch_fn": 4,
+        "all_target_sentences_correct_by_doc": 0.8888888888888888
+      },
+      "targets_sha256": "2009f40882667d582260c77245612bd6b4743c74b1cade11a2b742ecab5b99ea"
+    },
+    "all": {
+      "M3": {
+        "macro_f1": 0.9519130618388618,
+        "accuracy": 0.9576152771308803,
+        "macro_precision": 0.9539865108692356,
+        "macro_recall": 0.9499291037339789,
+        "transition_f1": 0.7958115183246073,
+        "doc_exact_match": null,
+        "complete_original_documents": 0,
+        "target_sentences": 6441,
+        "represented_documents": 3521,
+        "original_adjacent_pairs": 572,
+        "true_switches": 88,
+        "switch_tp": 76,
+        "switch_fp": 27,
+        "switch_fn": 12,
+        "all_target_sentences_correct_by_doc": 0.9281454132348764
+      },
+      "M4": {
+        "macro_f1": 0.957549626018922,
+        "accuracy": 0.9625834497748796,
+        "macro_precision": 0.9596487019640094,
+        "macro_recall": 0.9555406902094543,
+        "transition_f1": 0.8128342245989305,
+        "doc_exact_match": null,
+        "complete_original_documents": 0,
+        "target_sentences": 6441,
+        "represented_documents": 3521,
+        "original_adjacent_pairs": 572,
+        "true_switches": 88,
+        "switch_tp": 76,
+        "switch_fp": 23,
+        "switch_fn": 12,
+        "all_target_sentences_correct_by_doc": 0.9360976995171826
+      },
+      "targets_sha256": "6462174912bb1ea8e86c9d8316df67b192d7f2ebc439090323caf04defa4d2af"
+    },
+    "news": {
+      "M3": {
+        "macro_f1": 0.8864429530201342,
+        "accuracy": 0.9054373522458629,
+        "macro_precision": 0.8962458745874587,
+        "macro_recall": 0.8782488842215805,
+        "transition_f1": 0.6666666666666666,
+        "doc_exact_match": null,
+        "complete_original_documents": 0,
+        "target_sentences": 423,
+        "represented_documents": 280,
+        "original_adjacent_pairs": 43,
+        "true_switches": 11,
+        "switch_tp": 7,
+        "switch_fp": 3,
+        "switch_fn": 4,
+        "all_target_sentences_correct_by_doc": 0.8642857142857143
+      },
+      "M4": {
+        "macro_f1": 0.909980846988721,
+        "accuracy": 0.9243498817966903,
+        "macro_precision": 0.9158080699104543,
+        "macro_recall": 0.90473877658178,
+        "transition_f1": 0.6666666666666666,
+        "doc_exact_match": null,
+        "complete_original_documents": 0,
+        "target_sentences": 423,
+        "represented_documents": 280,
+        "original_adjacent_pairs": 43,
+        "true_switches": 11,
+        "switch_tp": 7,
+        "switch_fp": 3,
+        "switch_fn": 4,
+        "all_target_sentences_correct_by_doc": 0.8892857142857142
+      },
+      "targets_sha256": "8e0be96df6f17bd5a4749c404f50a479f029c9652ba24d0c37b95194f408fd15"
+    }
+  }
+}

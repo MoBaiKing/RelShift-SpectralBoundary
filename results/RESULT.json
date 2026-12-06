@@ -1,0 +1,46 @@
+{
+  "seed": 42,
+  "arm": "all",
+  "best_epoch": 12,
+  "epochs_completed": 20,
+  "early_stopped": true,
+  "validation_metrics": {
+    "val_loss": 0.28436558446354554,
+    "macro_f1": 0.9380442469123755,
+    "accuracy": 0.94693094629156,
+    "f1_human": 0.9145797598627787,
+    "f1_machine": 0.9615087339619725,
+    "total_sents": 9384,
+    "confusion_human_machine": [
+      [
+        2666,
+        303
+      ],
+      [
+        195,
+        6220
+      ]
+    ],
+    "full": {
+      "val_loss": 0.2230667138896908,
+      "macro_f1": 0.9523235057959949,
+      "accuracy": 0.958077788991538,
+      "f1_human": 0.9357601713062098,
+      "f1_machine": 0.9688868402857801,
+      "total_sents": 12881,
+      "confusion_human_machine": [
+        [
+          3933,
+          328
+        ],
+        [
+          212,
+          8408
+        ]
+      ]
+    }
+  },
+  "best_pt_sha256": "8c069d14b3c3f7a1bbed1021ddf751aa070a460107bef6ce62ee6b65028b92d6",
+  "validation_logits_sha256": "f2758bfdd6c40f4501bb7563e05413359ceed038354a5fe2dc0ccea905b005e3",
+  "test_used_for_training_or_selection": false
+}

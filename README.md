@@ -1,58 +1,107 @@
-# 基于双频域边界校正的 RelShift 句级人机文本检测框架
+# RelShift + 冻结 Qwen 似然分支 + 双向频域边界校正：句级人机文本检测
 
-给一篇人机混写的文档逐句标注作者（`human=0`、`machine=1`），并找出作者切换的位置。本仓库是 RelShift 的**边界校正版**：沿文档句序提取 DCT-II 高频重构和 Haar 小波细节两种频域特征，只用来校正相邻句的边界分数，不改动共享句表示。
+给一篇人机混写的文档逐句标注作者（`human=0`、`machine=1`），并找出作者切换的位置。
 
-![框架图](figures/framework.png)
+本仓库是 RelShift 的当前版本，在 RoBERTa-large 句编码器之外加了一条**冻结 Qwen2.5-1.5B-Instruct 似然分支**。沿用双向 DCT/Haar 频域边界校正，用一个模型覆盖 Academic 与 News 两个领域。上一版（bert-base + 解耦双频域边界校正，News 五折）见提交 `9b7a0b4`。
 
-## 框架
+```mermaid
+flowchart LR
+  S[文档的可见句子<br/>去词汇化] --> R[RoBERTa-large<br/>逐句均值池化 h]
+  S --> Q[Qwen2.5-1.5B 冻结<br/>逐句 10 个似然统计 x]
+  R --> G["相对残差门控<br/>z = LN(g·Proj_h(h) + (1−g)·Proj_r(h − mean h))"]
+  G --> F["LMFusion<br/>z′ = z + σ(W[z;p])·p<br/>p = MLP([x; x − mean x])"]
+  Q --> F
+  F --> N[节点头 → 句级 logits]
+  F --> B[边界头 MLP<br/>相邻句 a,b,|b−a|,a⊙b]
+  R -. h.detach .-> D[双向 DCT/Haar<br/>4 个频带差分]
+  D --> B
+  F --> C[篇内 SupCon]
+  N --> M[M3 argmax / M4 联合 DP 解码]
+  B --> M
+```
+
+## 模型
 
 | 模块 | 做法 |
 |---|---|
-| A 规则预处理与逐句编码 | NFC 与空白规范化，URL、邮箱替换为 `URL`、`EMAIL`，每个数字字符替换为 `0`（`delexicalized`）。`bert-base-uncased` 逐句编码，掩码均值池化，长句无损分块后取平均，得到 `H ∈ R^{L×768}`。 |
-| B 篇内中心化与门控融合 | 相对残差 `r_i = h_i − mean(H)`；`g_i = sigmoid(W_g[h_i; r_i] + b_g)`，`z_i = LayerNorm(g_i ⊙ Proj_h(h_i) + (1 − g_i) ⊙ Proj_r(r_i))`。 |
-| C 解耦双频域边界校正 | 在 `sg(H) = h.detach()` 上沿句序做高频 DCT-II 重构和双对齐平均 Haar 细节，各取相邻句绝对差，拼成 1536 维，经零初始化、无偏置的线性层（1536→2，新增 3,072 个参数）得到校正量 `Δℓ^spec`。 |
-| D 预测头与训练目标 | 节点头 `Linear 768→2`；边界头 `MLP [z_i; z_{i+1}; |z_i − z_{i+1}|; z_i ⊙ z_{i+1}] 3072→768→2`，输出 `ℓ^edge = ℓ^base + Δℓ^spec`。训练损失 `L = L_node + 0.1·L_SupCon + 0.5·L_boundary`（边界类别均衡交叉熵，篇内 SupCon τ=0.1）。 |
-| E M3 与 M4 双出口 | M3 逐句 argmax。M4 在节点分数和校正后的边界分数上做联合动态规划，要求两类标签都出现、允许多次切换；解码参数 `(λ_dp, γ)` 只用外折训练分区内的四折内层 OOF 选定，再冻结用于外折。 |
+| 句编码 | 规则预处理（URL、邮箱、数字去词汇化）。`roberta-large` 全参数微调，逐句掩码均值池化，长句无损分块后取平均，得到 `h ∈ R^1024`。 |
+| 相对残差门控 | `r = h − mean_doc(h)`，`g = σ(W_g[h; r])`，`z = LN(g ⊙ Proj_h(h) + (1 − g) ⊙ Proj_r(r))`。 |
+| **冻结 Qwen 似然分支** | `Qwen2.5-1.5B-Instruct` 冻结、bf16，不训练。按文档把可见句子按原顺序拼接，前面加 `<\|endoftext\|>`，每个 token 只看前文。每句统计 10 个量：平均、标准差、中位数和最大 token NLL，平均预测熵，NLL/熵比，平均 log 排名，top-1 与 top-10 命中比例，log token 数。 |
+| **LMFusion** | `x` 先用训练集的均值和标准差标准化，然后 `p = MLP([x; x − mean_doc(x)])`（20→256→1024），`z′ = z + σ(W[z; p]) ⊙ p`。文档内去中心的一半表示“这句的似然特征在本文中是否异常”。MLP 末层零初始化，训练起点与无 Qwen 模型完全相同。新增 2,366,720 个参数。 |
+| 双向频域边界校正 | 在 `h.detach()` 上沿句序取双向 DCT 与 Haar 细节，共 4 个频带、窗口 8。相邻句差分拼成 4096 维，经零初始化线性层（2×4096，8,192 个参数）加到边界 logits。梯度不经此路回传编码器。 |
+| 头与损失 | 节点头 `1024→2`；边界头 `[a; b; \|b−a\|; a⊙b]` 4096→1024→2。`L = L_node + 0.1·L_SupCon + 0.5·L_boundary`，边界交叉熵按类别均衡，SupCon 的 τ=0.1。 |
+| 解码 | M3 为逐句 argmax。M4 在节点分数和边界分数上做联合动态规划；`λ_dp ∈ {0.5, 1}`、切换惩罚 `∈ {0, 0.5}` 由验证集选定，本次选中 λ_dp=1、惩罚=0.5。 |
 
-频域分支只读 `h.detach()`，梯度不经它回传到 BERT；边界损失仍经语义边界头正常训练共享编码器。校正层零初始化，训练开始时模型与无频域版完全一致。
+全模型共 367,183,108 个可训练参数，Qwen 的 1.5B 参数不训练。
 
-代码入口：频域特征 [`spectral.py`](relshift_spectral_boundary/src/aigtd/spectral.py)，模型与损失 [`relshift_model.py`](relshift_spectral_boundary/src/aigtd/relshift_model.py)，DP 解码 [`dp_decoder.py`](relshift_spectral_boundary/src/aigtd/dp_decoder.py)，训练 [`run_relshift.py`](relshift_spectral_boundary/scripts/run_relshift.py)，嵌套标定 [`run_stage2c_nested.py`](relshift_spectral_boundary/scripts/run_stage2c_nested.py)。
+## 数据与协议
 
-## 结果
+- AIGTD 课程有标签数据 `AIGTD_train_sampled_5000.json`（5,000 篇）。按 BILHAS 式句级留出：保留 5–41 个空格分词的句子，按标签分层，以种子 42 划分为训练 45,082 / 验证 12,881 / 测试 6,441 句。冻结的坐标在 [`data/split/manifest.json`](data/split/manifest.json)，只有 `(doc_idx, sent_idx)`，加载时校验 SHA-256。
+- 一个模型在两个领域的全部训练句上训练。同一篇文章可以跨分区；模型只看到当前角色可见的句子：训练时只有训练句，验证时为训练句加验证句，测试时为三者全部。
+- **去重**：AIGTD 有重复文章，随机按句划分后，约 27% 的验证句和测试句与某个训练句文本相同（不计大小写和空白），且几乎总是同一标签。选轮和 M4 标定只用不重复的 9,384 个验证句。主结果报告去重测试句；含重复句的全量口径另列，便于与 BILHAS 对比。
+- 训练：学习率 2e-5，每批 2 篇，最多 30 轮，patience 8，FP32 存储加 TF32 矩阵乘，AdamW 只对矩阵参数做权重衰减。测试集文本在检查点和解码设置冻结之后才读取，Qwen 测试特征也在那之后才计算。
 
-AIGTD 有标签训练集中的 News 子集（471 篇、4,056 句），冻结的分组五折（News-5Fold），训练种子 200408。各折最佳权重在对应留出折的预测拼接后计算指标，单位 %。
+## 结果（种子 42，单次运行）
 
-| 版本 | 阶段 | Accuracy | Macro-P | Macro-R | Macro-F1 | Switch F1 | DocEM |
-|---|---|---:|---:|---:|---:|---:|---:|
-| 无频域对照 | M3 | 93.59 | 93.22 | 92.57 | 92.88 | 66.39 | 62.21 |
-| 固定 DCT＋Haar（加到共享表示） | M3 | 92.65 | 92.50 | 91.17 | 91.77 | 64.25 | 57.96 |
-| **边界校正 DCT＋Haar** | M3 | **94.08** | **93.88** | **92.99** | **93.41** | **68.07** | **64.54** |
-| 固定 DCT＋Haar | M4 | 93.32 | 93.09 | 92.08 | 92.55 | 66.72 | 61.78 |
-| **边界校正 DCT＋Haar** | M4 | **94.58** | **94.42** | **93.55** | **93.96** | **70.29** | **67.30** |
+最佳为第 12 轮，第 20 轮早停。Precision / Recall 以 machine 为正类；二分类时 Micro-F1 等于 Accuracy。
 
-- 把频域特征直接加进共享句表示会掉分（92.88 → 91.77）；只让它校正边界分数则提升到 93.41，M4 联合解码后为 93.96。
-- 完整指标见 [`results/metrics_all.csv`](results/metrics_all.csv)，M4 及各解码消融见 [`results/boundary_spectral_NESTED_SUMMARY.json`](results/boundary_spectral_NESTED_SUMMARY.json)。
-- **结论范围**：单个训练种子、News 有监督五折验证。每折的留出集同时用于早停选轮，因此是验证成绩而非测试成绩；跨种子稳定性、跨域和官方测试集表现均未验证。
+**全部测试句（6,441 句，含与训练句重复者，BILHAS 口径）**
+
+| 方法 | Accuracy | Precision | Recall | Macro-F1 | Micro-F1 |
+|---|---:|---:|---:|---:|---:|
+| M3 | 0.9576 | 0.9644 | 0.9726 | 0.9519 | 0.9576 |
+| **M4** | **0.9626** | **0.9680** | **0.9763** | **0.9575** | **0.9626** |
+
+**去重测试句（4,678 句，主结果）**
+
+| 方法 | Accuracy | Precision | Recall | Macro-F1 | Micro-F1 | Switch F1 |
+|---|---:|---:|---:|---:|---:|---:|
+| M3 | 0.9466 | 0.9563 | 0.9659 | 0.9380 | 0.9466 | 0.7010 |
+| **M4** | **0.9532** | **0.9610** | **0.9709** | **0.9456** | **0.9532** | **0.7312** |
+
+**News 子集（423 句）**：M4 的 Accuracy 0.9243，Macro-F1 0.9100。
+
+- 完整报告：[`results/REPORT_seed42.md`](results/REPORT_seed42.md)。逐口径指标：[`results/test_metrics_seed42.csv`](results/test_metrics_seed42.csv)。逐轮验证曲线：[`results/HISTORY.json`](results/HISTORY.json)。
+- 训练后 Qwen 融合层末层的权重范数从 0 增长到 3.17，频域校正权重从 0 增长到 0.19，两条分支都被用上了。
+- **消融**（逐一去掉 Qwen 分支、Qwen 文档去中心、频域校正、SupCon、相对残差）正在同一划分与种子上运行，结果出来后补到这里。
+- **结论范围**：单个种子、单次划分。测试集真实切换点很少（全部 88 个，去重后 43 个），Switch F1 波动较大。与 BILHAS 的比较需确认对方使用相同划分。
 
 ## 复现
 
-本仓库不含原始数据和模型权重。
+本仓库不含数据和模型权重。
 
-1. 把课程数据 `AIGTD_train_sampled_5000.json` 放在仓库根目录（SHA-256 `d1582a6ea75ce1000403be376a1cbd69ee34df9e2efcdf1c4849beadd9b8495a`，加载时会校验）。
-2. 把 `bert-base-uncased` 下载到 `models/bert-base-uncased/`（离线加载）。
-3. 安装依赖并运行（参考环境：Python 3.10、CUDA 12.4、单张 A10、FP32）：
+1. 把 `AIGTD_train_sampled_5000.json` 放在仓库根目录（SHA-256 `d1582a6e…b8495a`，加载时会校验）。
+2. 下载两个模型到 `models/`，离线加载并校验权重：
+   - `FacebookAI/roberta-large`（revision `722cf37b1afa9454edce342e7895e588b6ff1d59`）→ `models/roberta-large/`
+   - `Qwen/Qwen2.5-1.5B-Instruct`（revision `989aa7980e4cf806f80c7fef2b1adb7bc71aa306`）→ `models/qwen2.5-1.5b-instruct/`
+3. 安装依赖并运行（参考环境：Python 3.10、CUDA 12.4、单张 A10 24 GB）：
 
 ```bash
 pip install -r requirements.txt
-bash run_boundary_spectral.sh 200408 delexicalized
+bash run.sh            # 完整模型
+bash run.sh no_qwen    # 消融：no_qwen | no_lm_centering | no_spectral | no_supcon | no_relative_residual
 ```
 
-脚本依次完成 M3 五个外折（30 轮上限、patience 8）、最佳折选择、20 条内折训练和 M4 嵌套解码，结果写到 `outputs/`。中断后重跑同一命令会从断点续跑。A10 上 M3 五折约 1.5 小时，全部完成约 5.3 小时。
+脚本依次完成：Qwen 特征（train/val，各约 3 分钟）→ 训练 → M4 标定 → Qwen 测试特征 → 测试 → `outputs/seed42_<ablation>/REPORT.md`。中断后重跑同一命令会从断点续跑。A10 上每轮约 15.5 分钟，峰值显存约 11 GB。执行设置为关闭梯度检查点、每次编码 128 句，基准见 [`results/memory_benchmark.json`](results/memory_benchmark.json)。
 
-不加载真实数据和模型的 CPU 自检：
+CPU 自检（不需要模型和数据，有数据时会额外检查划分）：
 
 ```bash
-python relshift_spectral_boundary/scripts/run_relshift.py --selfcheck --output-dir /tmp/relshift_selfcheck
+cd relshift_qwen
+PYTHONPATH=.:../relshift_bidirectional/src:../relshift_bidirectional/scripts python -m unittest discover -s tests
 ```
 
-`data/splits/` 只含文档下标。划分按同 ID、共享长句和 Jaccard 相似度形成的连通分量整组分配，跨折共享 ID 与共享长句均为 0。
+## 代码
+
+| 文件 | 内容 |
+|---|---|
+| [`relshift_qwen/qwen_features.py`](relshift_qwen/qwen_features.py) | 冻结 Qwen 逐句似然统计 |
+| [`relshift_qwen/lm_fusion.py`](relshift_qwen/lm_fusion.py) | LMFusion |
+| [`relshift_qwen/train_model.py`](relshift_qwen/train_model.py) | 可见句训练、去重选轮、断点续跑、消融开关 |
+| [`relshift_qwen/evaluate.py`](relshift_qwen/evaluate.py) | M4 标定、冻结后测试、报告 |
+| [`relshift_qwen/split_data.py`](relshift_qwen/split_data.py) | 句级划分与重复句检测 |
+| [`relshift_bidirectional/src/aigtd/relshift_model.py`](relshift_bidirectional/src/aigtd/relshift_model.py) | RelShift 主体、SupCon |
+| [`relshift_bidirectional/src/aigtd/spectral.py`](relshift_bidirectional/src/aigtd/spectral.py) | 双向 DCT/Haar 频带 |
+| [`relshift_bidirectional/src/aigtd/dp_decoder.py`](relshift_bidirectional/src/aigtd/dp_decoder.py) | M4 联合 DP 解码 |
+
+报告中的运行使用的是加入消融开关之前的代码。`--ablation none` 与那份代码计算完全相同，只是配置里多记两个字段（`ablation`、`document_centering`）。

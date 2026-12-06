@@ -9,7 +9,10 @@ from torch import nn
 from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
 
-from .spectral import SPECTRAL_MODES, spectral_detail
+from .spectral import (
+    BIDIRECTIONAL_BANDS, BIDIRECTIONAL_MODE, SPECTRAL_MODES,
+    BidirectionalSpectralDetails, spectral_detail,
+)
 
 
 def intra_doc_supcon_loss(z,labels,temperature=.1):
@@ -61,7 +64,12 @@ class RelShiftModel(nn.Module):
         self.node=nn.Linear(d+int(use_position),2)
         self.boundary=nn.Sequential(nn.Linear(4*d,d),nn.GELU(),nn.Linear(d,2)) if use_boundary else None
         self.contrast=nn.Sequential(nn.Linear(d,d),nn.GELU(),nn.Linear(d,d)) if use_supcon else None
-        self.spectral_bands = ('dct', 'wavelet') if spectral == 'dct_wavelet' else (spectral,)
+        self.directional_details = None
+        if spectral == BIDIRECTIONAL_MODE:
+            self.directional_details = BidirectionalSpectralDetails()
+            self.spectral_bands = BIDIRECTIONAL_BANDS
+        else:
+            self.spectral_bands = ('dct', 'wavelet') if spectral == 'dct_wavelet' else (spectral,)
         self.spectral_boundary_weight = (
             nn.Parameter(torch.zeros(2, d * len(self.spectral_bands))) if spectral != 'none' else None
         )
@@ -112,7 +120,10 @@ class RelShiftModel(nn.Module):
                 if self.spectral_boundary_weight is not None:
                     # The correction learns from boundary labels. Detach its inputs
                     # to avoid a second spectral gradient path into the encoder.
-                    bands = [spectral_detail(h.detach(), mode) for mode in self.spectral_bands]
+                    if self.directional_details is not None:
+                        bands = self.directional_details(h.detach())
+                    else:
+                        bands = [spectral_detail(h.detach(), mode) for mode in self.spectral_bands]
                     changes = torch.cat([(band[1:] - band[:-1]).abs() for band in bands], dim=-1)
                     edge = edge + F.linear(changes, self.spectral_boundary_weight)
             outputs.append(dict(node_logits=self.node(node_input),boundary_logits=edge,z=z,contrast_z=self.contrast(z) if self.contrast is not None else z,doc_mean=mu,residual=r))

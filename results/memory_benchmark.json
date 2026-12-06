@@ -1,0 +1,48 @@
+{
+ "docs_per_step": 2,
+ "steps_timed": 20,
+ "results": [
+  {
+   "gradient_checkpointing": true,
+   "chunk_microbatch": 16,
+   "worst_peak_gib": 6.899683952331543,
+   "worst_reserved_gib": 7.283203125,
+   "sec_per_step": 0.44070159196853637
+  },
+  {
+   "gradient_checkpointing": true,
+   "chunk_microbatch": 64,
+   "worst_peak_gib": 7.539641380310059,
+   "worst_reserved_gib": 9.171875,
+   "sec_per_step": 0.4133465886116028
+  },
+  {
+   "gradient_checkpointing": false,
+   "chunk_microbatch": 16,
+   "worst_peak_gib": 7.793730735778809,
+   "worst_reserved_gib": 8.6328125,
+   "sec_per_step": 0.2987400531768799
+  },
+  {
+   "gradient_checkpointing": false,
+   "chunk_microbatch": 32,
+   "worst_peak_gib": 7.52341365814209,
+   "worst_reserved_gib": 8.046875,
+   "sec_per_step": 0.2963955640792847
+  },
+  {
+   "gradient_checkpointing": false,
+   "chunk_microbatch": 64,
+   "worst_peak_gib": 7.563404560089111,
+   "worst_reserved_gib": 9.19921875,
+   "sec_per_step": 0.31568020582199097
+  },
+  {
+   "gradient_checkpointing": false,
+   "chunk_microbatch": 128,
+   "worst_peak_gib": 7.563404560089111,
+   "worst_reserved_gib": 9.19921875,
+   "sec_per_step": 0.28486407995224
+  }
+ ]
+}
